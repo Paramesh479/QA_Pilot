@@ -46,18 +46,34 @@ function AuthModal({ defaultSignUp, onClose }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isSignUp, setIsSignUp] = useState(defaultSignUp)
+  const [isForgotPassword, setIsForgotPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+
+  const switchTab = (signUp) => { setIsSignUp(signUp); setIsForgotPassword(false); setError(''); setMessage('') }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
     setError('')
     setMessage('')
-    if (isSignUp) {
-      const { error } = await supabase.auth.signUp({ email, password })
+    if (isForgotPassword) {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${import.meta.env.VITE_SITE_URL || window.location.origin}/reset-password`
+      })
       if (error) setError(error.message)
+      else setMessage('Password reset link sent! Check your email.')
+    } else if (isSignUp) {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: import.meta.env.VITE_SITE_URL
+        }
+      })
+      if (error) setError(error.message)
+      else if (data?.user?.identities?.length === 0) setError('An account with this email already exists. Please sign in instead.')
       else setMessage('Check your email to confirm your account!')
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -84,25 +100,34 @@ function AuthModal({ defaultSignUp, onClose }) {
             <span className="font-bold text-gray-800 text-lg">QAPilot</span>
           </div>
 
-          {/* Tab toggle */}
-          <div className="flex bg-gray-100 rounded-xl p-1 mb-6">
-            <button
-              onClick={() => { setIsSignUp(false); setError(''); setMessage('') }}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
-                !isSignUp ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              onClick={() => { setIsSignUp(true); setError(''); setMessage('') }}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
-                isSignUp ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              Sign Up
-            </button>
-          </div>
+          {isForgotPassword ? (
+            <>
+              <button
+                onClick={() => { setIsForgotPassword(false); setError(''); setMessage('') }}
+                className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 mb-5 transition-colors"
+              >
+                ← Back to Sign In
+              </button>
+              <h2 className="text-lg font-bold text-gray-800 mb-1">Reset your password</h2>
+              <p className="text-sm text-gray-500 mb-5">Enter your email and we'll send you a reset link.</p>
+            </>
+          ) : (
+            /* Tab toggle */
+            <div className="flex bg-gray-100 rounded-xl p-1 mb-6">
+              <button
+                onClick={() => switchTab(false)}
+                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${!isSignUp ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+              >
+                Sign In
+              </button>
+              <button
+                onClick={() => switchTab(true)}
+                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${isSignUp ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+              >
+                Sign Up
+              </button>
+            </div>
+          )}
 
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>
@@ -124,32 +149,47 @@ function AuthModal({ defaultSignUp, onClose }) {
                 placeholder="you@example.com"
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
-                minLength={6}
-                className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 placeholder-gray-400"
-                placeholder="••••••••"
-              />
-              {isSignUp && <p className="text-xs text-gray-400 mt-1">Minimum 6 characters</p>}
-            </div>
+            {!isForgotPassword && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-sm font-medium text-gray-700">Password</label>
+                  {!isSignUp && (
+                    <button
+                      type="button"
+                      onClick={() => { setIsForgotPassword(true); setError(''); setMessage('') }}
+                      className="text-xs text-blue-600 hover:text-blue-800 transition-colors"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 placeholder-gray-400"
+                  placeholder="••••••••"
+                />
+                {isSignUp && <p className="text-xs text-gray-400 mt-1">Minimum 6 characters</p>}
+              </div>
+            )}
 
             <button
               type="submit"
               disabled={loading}
               className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-semibold text-sm disabled:opacity-50 transition-colors shadow-sm"
             >
-              {loading ? 'Please wait...' : isSignUp ? 'Create Account' : 'Sign In'}
+              {loading ? 'Please wait...' : isForgotPassword ? 'Send Reset Link' : isSignUp ? 'Create Account' : 'Sign In'}
             </button>
           </form>
 
-          <p className="text-center text-xs text-gray-400 mt-5">
-            By continuing, you agree to use this tool responsibly.
-          </p>
+          {!isForgotPassword && (
+            <p className="text-center text-xs text-gray-400 mt-5">
+              By continuing, you agree to use this tool responsibly.
+            </p>
+          )}
         </div>
       </div>
     </div>

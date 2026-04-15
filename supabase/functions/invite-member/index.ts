@@ -30,20 +30,19 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Use service role client to send the invite email
     const supabaseAdmin = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    // Verify caller is the project owner using their JWT
     const supabaseUser = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_ANON_KEY")!,
       { global: { headers: { Authorization: authHeader } } }
     );
 
+    // Verify caller identity
     const { data: { user }, error: userError } = await supabaseUser.auth.getUser();
     if (userError || !user) {
       return new Response(
@@ -67,20 +66,67 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Send the invite email using Supabase Auth
+    const siteUrl = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+
+    // ── Path A: Resend (reliable, recommended) ──────────────────────────────
+    if (resendApiKey) {
+      const emailRes = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: "QA Test Manager <onboarding@resend.dev>",
+          to: [email],
+          subject: `You've been invited to "${project_name}"`,
+          html: `
+            <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px">
+              <h2 style="color:#1e293b">You're invited!</h2>
+              <p style="color:#475569">
+                <strong>${user.email}</strong> has added you as a member of the project
+                <strong>${project_name}</strong> on QA Test Case Manager.
+              </p>
+              <a href="${siteUrl}/login"
+                 style="display:inline-block;margin-top:16px;padding:12px 24px;
+                        background:#7c3aed;color:#fff;border-radius:8px;
+                        text-decoration:none;font-weight:600">
+                Open QA Test Manager
+              </a>
+              <p style="color:#94a3b8;font-size:12px;margin-top:24px">
+                If you don't have an account yet, sign up with this email address.
+              </p>
+            </div>
+          `,
+        }),
+      });
+
+      if (!emailRes.ok) {
+        const body = await emailRes.json();
+        return new Response(
+          JSON.stringify({ error: `Resend error: ${body.message ?? emailRes.statusText}` }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ success: true, message: `Invite email sent to ${email}` }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // ── Path B: Supabase built-in invite (fallback, rate-limited) ───────────
     const { error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
-      data: {
-        invited_to_project: project_id,
-        project_name: project_name,
-      },
+      redirectTo: `${siteUrl}/login`,
+      data: { invited_to_project: project_id, project_name },
     });
 
     if (inviteError) {
-      // If the user already exists in Auth, inviteUserByEmail errors —
-      // that's fine, they can still be added as a member.
-      if (inviteError.message?.includes("already been registered")) {
+      const msg = inviteError.message?.toLowerCase() ?? "";
+      if (msg.includes("already registered") || msg.includes("already been registered") || msg.includes("already exists")) {
         return new Response(
-          JSON.stringify({ already_registered: true, message: "User already has an account. They have been added as a member." }),
+          JSON.stringify({ already_registered: true }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }

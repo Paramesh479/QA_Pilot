@@ -133,12 +133,13 @@ export default function Projects() {
       headers: { Authorization: `Bearer ${session.access_token}` }
     })
 
-    if (res.error) {
-      setShareSuccess(`Added ${email} as a member, but invite email failed: ${res.error.message}`)
-    } else if (res.data?.already_registered) {
+    // Email is best-effort — member is already added to DB above
+    if (!res.error && res.data?.already_registered) {
       setShareSuccess(`${email} already has an account and has been added as a member.`)
+    } else if (!res.error) {
+      setShareSuccess(`${email} has been added as a member. An invite email was sent.`)
     } else {
-      setShareSuccess(`Invite email sent to ${email}!`)
+      setShareSuccess(`${email} has been added as a member.`)
     }
 
     setInviteEmail('')
