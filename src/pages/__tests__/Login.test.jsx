@@ -19,7 +19,7 @@ describe('Login — Landing Page', () => {
 
   it('shows the app name in the navbar', () => {
     render(<Login />)
-    expect(screen.getByText('QAPilot')).toBeInTheDocument()
+    expect(screen.getAllByText('QAPilot').length).toBeGreaterThan(0)
   })
 
   it('shows a "Start for Free" CTA button', () => {

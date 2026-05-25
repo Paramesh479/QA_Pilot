@@ -101,10 +101,10 @@ describe('Dashboard', () => {
     expect(screen.getByText('Checkout Flow')).toBeInTheDocument()
   })
 
-  it('shows Email Report button when there are test cases', async () => {
+  it('shows Export Report button when there are test cases', async () => {
     render(<Dashboard />)
     await waitFor(() => expect(screen.queryByText(/loading/i)).not.toBeInTheDocument())
-    expect(screen.getByText(/Email Report/i)).toBeInTheDocument()
+    expect(screen.getByText(/Export Report/i)).toBeInTheDocument()
   })
 
   it('shows empty state when no projects', async () => {
